@@ -1,7 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -137,103 +140,40 @@ export function buildSocialCardHtml(item) {
 </html>`;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function waitForWs(port) {
-  for (let i = 0; i < 40; i += 1) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-      const list = await res.json();
-      const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {
-      // retry
-    }
-    await sleep(200);
-  }
-  throw new Error('Headless Chrome DevTools did not start in time.');
-}
-
-function connectCdp(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    let nextId = 1;
-    const pending = new Map();
-    ws.onopen = () =>
-      resolve({
-        send(method, params = {}) {
-          const id = nextId++;
-          return new Promise((res, rej) => {
-            pending.set(id, { res, rej });
-            ws.send(JSON.stringify({ id, method, params }));
-          });
-        },
-        close() {
-          ws.close();
-        },
-      });
-    ws.onerror = reject;
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(String(ev.data));
-      if (msg.id && pending.has(msg.id)) {
-        const { res, rej } = pending.get(msg.id);
-        pending.delete(msg.id);
-        if (msg.error) rej(new Error(msg.error.message));
-        else res(msg.result);
-      }
-    };
-  });
-}
-
 /**
- * Renders a crisp 1200x675 PNG card to outPath using local or CI headless Chrome.
+ * Renders a crisp 1200x675 PNG card to outPath using Chrome's native --screenshot CLI
+ * (works identically on macOS and Ubuntu GitHub Actions with zero CDP socket issues).
  */
 export async function renderSocialCardPng(item, outPath) {
   const chromeBin = findChromeBinary();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'speakloop-card-'));
   const htmlPath = path.join(tmpDir, 'card.html');
   fs.writeFileSync(htmlPath, buildSocialCardHtml(item));
-  const debugPort = 9400 + Math.floor(Math.random() * 500);
-
-  const chrome = spawn(
-    chromeBin,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      `--remote-debugging-port=${debugPort}`,
-      `--user-data-dir=${path.join(tmpDir, 'profile')}`,
-      '--window-size=1200,675',
-      '--hide-scrollbars',
-      'about:blank',
-    ],
-    { stdio: 'ignore' }
-  );
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
   try {
-    const wsUrl = await waitForWs(debugPort);
-    const cdp = await connectCdp(wsUrl);
-    await cdp.send('Page.enable');
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1200,
-      height: 675,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-    await cdp.send('Page.navigate', { url: `file://${htmlPath}` });
-    await sleep(450);
-    const { data } = await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-      fromSurface: true,
-      clip: { x: 0, y: 0, width: 1200, height: 675, scale: 1 },
-    });
-    cdp.close();
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
+    await execFileAsync(
+      chromeBin,
+      [
+        '--headless=new',
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--hide-scrollbars',
+        '--force-device-scale-factor=1',
+        '--window-size=1200,675',
+        '--virtual-time-budget=1500',
+        `--user-data-dir=${path.join(tmpDir, 'profile')}`,
+        `--screenshot=${outPath}`,
+        `file://${htmlPath}`,
+      ],
+      { timeout: 30000 }
+    );
+    if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 1000) {
+      throw new Error(`Chrome exited without producing PNG at ${outPath}`);
+    }
     return outPath;
   } finally {
-    chrome.kill('SIGKILL');
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
