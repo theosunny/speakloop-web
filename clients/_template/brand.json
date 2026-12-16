@@ -1,0 +1,22 @@
+{
+  "id": "example-saas",
+  "name": "AcmeApp",
+  "mark": "AC",
+  "tagline": "Ship Faster Without Busywork.",
+  "description": "Replace manual workflows with one crisp, keyboard-first app built for indie teams.",
+  "siteBaseUrl": "https://example.com",
+  "ctaUrl": "https://example.com/signup",
+  "ctaLabel": "Start Free Trial",
+  "navCtaLabel": "Try Free",
+  "theme": {
+    "accent": "#1D4ED8",
+    "bgLight": "#F8FAFC",
+    "surfaceLight": "#FFFFFF",
+    "darkRadial": "radial-gradient(circle at 80% 0%, #1E293B 0%, #0F172A 65%)",
+    "lightLinear": "linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%)"
+  },
+  "footerBrand": "AcmeApp · Web & iOS",
+  "footerMeta": "Built for modern product teams",
+  "legalLinks": [],
+  "defaultUtmMedium": "social_auto"
+}

@@ -1,0 +1,26 @@
+{
+  "id": "speakloop",
+  "name": "SpeakLoop",
+  "mark": "SL",
+  "tagline": "Speak Whole Sentences. Not Isolated Words.",
+  "description": "Build real spoken fluency in English, Japanese, French, and Chinese with natural chunks, 3-stage blind recall, 18 neural voices, and shareable decks.",
+  "siteBaseUrl": "https://theosunny.github.io/speakloop-web",
+  "ctaUrl": "https://apps.apple.com/app/id6840235105",
+  "ctaLabel": "Download Free on App Store",
+  "navCtaLabel": "App Store",
+  "ttsApiBaseUrl": "https://muse-prod-d0gd74w8tf21888e9-1318208719.ap-shanghai.app.tcloudbase.com/speakloop",
+  "theme": {
+    "accent": "#111114",
+    "bgLight": "#F5F5F7",
+    "surfaceLight": "#FFFFFF",
+    "darkRadial": "radial-gradient(circle at 80% 0%, #23232C 0%, #0B0B0E 65%)",
+    "lightLinear": "linear-gradient(180deg, #F8F9FB 0%, #ECEEF2 100%)"
+  },
+  "footerBrand": "SpeakLoop · iOS",
+  "footerMeta": "Speak Whole Sentences in EN / JA / FR / ZH",
+  "legalLinks": [
+    { "label": "Privacy", "url": "https://theosunny.github.io/speakloop-legal/privacy.html" },
+    { "label": "Support", "url": "https://theosunny.github.io/speakloop-legal/support.html" }
+  ],
+  "defaultUtmMedium": "social_auto"
+}

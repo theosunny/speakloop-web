@@ -160,6 +160,23 @@ function renderLayout({ title, description, canonicalPath, lang = 'en', bodyHtml
       </div>
     </footer>
   </main>
+  <script>
+    (function () {
+      var p = new URLSearchParams(window.location.search);
+      var src = (p.get('utm_source') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      var cmp = (p.get('utm_campaign') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      if (!src && !cmp) return;
+      var ct = [src, cmp].filter(Boolean).join('_').slice(0, 40);
+      document.querySelectorAll('a[href*="apps.apple.com"]').forEach(function (a) {
+        try {
+          var u = new URL(a.href);
+          u.searchParams.set('ct', ct);
+          u.searchParams.set('mt', '8');
+          a.href = u.toString();
+        } catch (e) {}
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }

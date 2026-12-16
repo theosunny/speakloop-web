@@ -1,4 +1,4 @@
-name: Daily SpeakLoop Global Auto-Distribution (X + Bluesky)
+name: Daily Global Auto-Distribution (X + Bluesky + Shorts Video + Webhook)
 
 on:
   schedule:
@@ -6,10 +6,18 @@ on:
     - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
+      client:
+        description: 'Client workspace under clients/<id> (default: speakloop)'
+        type: string
+        default: 'speakloop'
       dry_run:
-        description: 'Generate card and preview without posting live'
+        description: 'Generate card/video and preview without posting live'
         type: boolean
         default: false
+      with_video:
+        description: 'Also render 1080x1920 9:16 vertical Shorts/Reels MP4 with neural voice'
+        type: boolean
+        default: true
       locale:
         description: 'Optional locale override (en or ja; leave empty for daily auto-alternation)'
         type: choice
@@ -30,13 +38,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install CJK font for razor-sharp Japanese/Chinese cards
+      - name: Install CJK font and ffmpeg check
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq fonts-noto-cjk
+          which ffmpeg || sudo apt-get install -y -qq ffmpeg
       - name: Run unit tests
         run: npm test
-      - name: Generate 1200x675 card and distribute to X + Bluesky
+      - name: Generate assets and distribute
         env:
           X_API_KEY: ${{ secrets.X_API_KEY }}
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
@@ -44,18 +53,24 @@ jobs:
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          WEBHOOK_POST_URL: ${{ secrets.WEBHOOK_POST_URL }}
+          WEBHOOK_AUTH_TOKEN: ${{ secrets.WEBHOOK_AUTH_TOKEN }}
         run: |
-          ARGS=""
+          CLIENT="${{ inputs.client || 'speakloop' }}"
+          ARGS="--client $CLIENT"
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
+          fi
+          if [ "${{ inputs.with_video }}" = "true" ] || [ "${{ github.event_name }}" = "schedule" ]; then
+            ARGS="$ARGS --with-video"
           fi
           if [ -n "${{ inputs.locale }}" ]; then
             ARGS="$ARGS --locale ${{ inputs.locale }}"
           fi
           node scripts/distribute.mjs $ARGS
-      - name: Upload generated social card artifact
+      - name: Upload generated card & 9:16 video artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: daily-social-card
-          path: out/*.png
+          name: daily-distribution-assets
+          path: out/**/*
           retention-days: 14
