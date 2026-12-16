@@ -1,0 +1,61 @@
+name: Daily SpeakLoop Global Auto-Distribution (X + Bluesky)
+
+on:
+  schedule:
+    # 13:00 UTC daily = 9:00 AM EDT (US morning) / 22:00 JST (Japan prime evening)
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Generate card and preview without posting live'
+        type: boolean
+        default: false
+      locale:
+        description: 'Optional locale override (en or ja; leave empty for daily auto-alternation)'
+        type: choice
+        options:
+          - ''
+          - en
+          - ja
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  distribute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install CJK font for razor-sharp Japanese/Chinese cards
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+      - name: Run unit tests
+        run: npm test
+      - name: Generate 1200x675 card and distribute to X + Bluesky
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ -n "${{ inputs.locale }}" ]; then
+            ARGS="$ARGS --locale ${{ inputs.locale }}"
+          fi
+          node scripts/distribute.mjs $ARGS
+      - name: Upload generated social card artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-social-card
+          path: out/*.png
+          retention-days: 14
