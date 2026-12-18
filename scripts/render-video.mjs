@@ -596,48 +596,48 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
     const shortHookSpoken =
       hookText.length > 52 ? `Stop saying this textbook English.` : `Stop saying: ${hookText}`;
 
-    // Fetch multi-part studio neural voiceovers in parallel (fast & reliable)
+    // Fetch multi-part studio neural voiceovers at natural 1.0x cadence (zero speedup artifacts)
     const [hookAudio, nativeAudio, recallAudio, ctaAudio] = await Promise.all([
       fetchNeuralTtsMp3(shortHookSpoken, brand.ttsApiBaseUrl, path.join(tmpDir, 'hook.mp3'), {
         voiceStyle: 'male',
-        rate: 1.12,
+        rate: 1.0,
       }),
       fetchNeuralTtsMp3(heroText, brand.ttsApiBaseUrl, path.join(tmpDir, 'native.mp3'), {
         voiceStyle: 'female',
         rate: 1.0,
       }),
       fetchNeuralTtsMp3(
-        'Your turn! Say it out loud.',
+        'Your turn. Say it out loud.',
         brand.ttsApiBaseUrl,
         path.join(tmpDir, 'recall.mp3'),
-        { voiceStyle: 'male', rate: 1.12 }
+        { voiceStyle: 'male', rate: 1.0 }
       ),
       fetchNeuralTtsMp3(
         'Practice free in SpeakLoop on the App Store.',
         brand.ttsApiBaseUrl,
         path.join(tmpDir, 'cta.mp3'),
-        { voiceStyle: 'male', rate: 1.1 }
+        { voiceStyle: 'male', rate: 1.0 }
       ),
     ]);
 
     const hasVoiceAudio = Boolean(nativeAudio || hookAudio);
 
     // Dynamic beat durations tightly synced to real voiceover durations (zero clipped speech!)
-    const dHookTotal = Math.max(2.6, Math.min(4.8, (hookAudio?.duration || 2.4) + 0.35));
+    const dHookTotal = Math.max(2.8, Math.min(5.2, (hookAudio?.duration || 2.6) + 0.4));
     const dHookBefore = Number((dHookTotal * 0.54).toFixed(2));
     const dHookStruck = Number((dHookTotal - dHookBefore).toFixed(2));
 
-    const dNativeTotal = Math.max(3.6, Math.min(6.4, (nativeAudio?.duration || 3.8) + 0.45));
+    const dNativeTotal = Math.max(3.8, Math.min(6.6, (nativeAudio?.duration || 3.8) + 0.5));
     const dChunk = Number((dNativeTotal / 3).toFixed(2));
     const dCloze = 1.9;
 
-    const dCount3 = Number(Math.max(1.3, Math.min(2.2, (recallAudio?.duration || 1.6) * 0.72)).toFixed(2));
+    const dCount3 = Number(Math.max(1.4, Math.min(2.4, (recallAudio?.duration || 1.8) * 0.78)).toFixed(2));
     const dCount2 = 0.95;
     const dCount1 = 0.95;
 
-    const dEnd = Math.max(3.0, Math.min(4.6, (ctaAudio?.duration || 2.6) + 0.45));
+    const dEnd = Math.max(3.2, Math.min(5.0, (ctaAudio?.duration || 2.8) + 0.5));
 
-    // Render all 9 crisp layered scenes (parallelized in batches of 3 for speed & low RAM)
+    // Render all 10 crisp layered scenes (parallelized in batches of 3 for speed & low RAM)
     const frames = [
       { key: 's1a', dur: dHookBefore, html: buildHookSlideHtml({ item, struck: false, iconUri, brand }) },
       { key: 's1b', dur: dHookStruck, html: buildHookSlideHtml({ item, struck: true, iconUri, brand }) },
@@ -662,18 +662,17 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
 
     // Compute exact transition timeline (using crisp xfade overlaps)
     const transitions = [
-      { name: 'wiperight', dur: 0.28 }, // s1a -> s1b (crimson strikethrough wipe!)
-      { name: 'smoothup', dur: 0.34 }, // s1b -> s2a (iPhone rises smoothly!)
-      { name: 'fade', dur: 0.14 }, // s2a -> s2b (chunk 1 -> 2)
-      { name: 'fade', dur: 0.14 }, // s2b -> s2c (chunk 2 -> 3)
-      { name: 'fade', dur: 0.28 }, // s2c -> s2d (Stage 1 -> Stage 2 Cloze)
-      { name: 'smoothleft', dur: 0.28 }, // s2d -> s3a (Stage 3 Blind Recall)
-      { name: 'fade', dur: 0.12 }, // s3a -> s3b (3 -> 2)
-      { name: 'fade', dur: 0.12 }, // s3b -> s3c (2 -> 1)
-      { name: 'fade', dur: 0.34 }, // s3c -> s4 (End Card)
+      { name: 'wiperight', dur: 0.28 },
+      { name: 'smoothup', dur: 0.34 },
+      { name: 'fade', dur: 0.14 },
+      { name: 'fade', dur: 0.14 },
+      { name: 'fade', dur: 0.28 },
+      { name: 'smoothleft', dur: 0.28 },
+      { name: 'fade', dur: 0.12 },
+      { name: 'fade', dur: 0.12 },
+      { name: 'fade', dur: 0.34 },
     ];
 
-    // Calculate exact start timestamps of each frame after xfade overlaps
     const starts = [0];
     let cursor = frames[0].dur;
     for (let i = 1; i < frames.length; i += 1) {
@@ -686,86 +685,116 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
 
     const tHookStart = 0.12;
     const tNativeStart = Number((starts[2] + 0.18).toFixed(2));
-    const tNativeEnd = Number((starts[5]).toFixed(2));
+    const tNativeEnd = Number(starts[5].toFixed(2));
     const tRecallStart = Number((starts[6] + 0.08).toFixed(2));
     const tTick3 = Number((starts[6] + 0.05).toFixed(2));
     const tTick2 = Number((starts[7] + 0.05).toFixed(2));
     const tTick1 = Number((starts[8] + 0.05).toFixed(2));
     const tCtaStart = Number((starts[9] + 0.15).toFixed(2));
 
-    // Build FFmpeg inputs
+    // PASS 1: Dedicated Audio-Only Master Mix -> clean 48kHz stereo PCM WAV
+    // Completely decoupled from video showwaves so audio never stutters or drops frames!
+    const masterAudioWav = path.join(tmpDir, 'master_audio.wav');
+    const bgmFilePath = path.join(REPO_ROOT, 'assets', 'bgm-studio.mp3');
+    const audioArgs = ['-y'];
+    const audioFc = [];
+    const mixLabels = [];
+    let aIdx = 0;
+
+    // Studio recorded BGM track (real electric piano + bass + beat!)
+    if (fs.existsSync(bgmFilePath)) {
+      audioArgs.push('-stream_loop', '-1', '-t', String(totalDur + 0.5), '-i', bgmFilePath);
+      audioFc.push(
+        `[${aIdx}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,` +
+          `volume=0.20,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0.5, totalDur - 1.0).toFixed(2)}:d=1.0,` +
+          `atrim=0:${totalDur}[bgm]`
+      );
+      mixLabels.push('[bgm]');
+      aIdx += 1;
+    } else {
+      audioArgs.push('-f', 'lavfi', '-t', String(totalDur), '-i', 'anullsrc=r=48000:cl=stereo');
+      audioFc.push(`[${aIdx}:a]atrim=0:${totalDur}[bgm]`);
+      mixLabels.push('[bgm]');
+      aIdx += 1;
+    }
+
+    const voiceClips = [
+      { audio: hookAudio, start: tHookStart, vol: 1.25, lbl: 'v_hook' },
+      { audio: nativeAudio, start: tNativeStart, vol: 1.3, lbl: 'v_native' },
+      { audio: recallAudio, start: tRecallStart, vol: 1.22, lbl: 'v_recall' },
+      { audio: ctaAudio, start: tCtaStart, vol: 1.22, lbl: 'v_cta' },
+    ];
+    for (const vc of voiceClips) {
+      if (!vc.audio) continue;
+      audioArgs.push('-i', vc.audio.path);
+      const ms = Math.round(vc.start * 1000);
+      audioFc.push(
+        `[${aIdx}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,` +
+          `volume=${vc.vol},adelay=${ms}|${ms},apad=whole_dur=${totalDur},atrim=0:${totalDur}[${vc.lbl}]`
+      );
+      mixLabels.push(`[${vc.lbl}]`);
+      aIdx += 1;
+    }
+
+    // Subtle chime on Stage 3 + soft ticks on 2 & 1 (each independent input, zero asplit!)
+    for (const sfx of [
+      { freq: 880, dur: '0.20', vol: 0.14, fadeSt: '0.04', fadeD: '0.16', at: tTick3, lbl: 'sfx3' },
+      { freq: 1046, dur: '0.07', vol: 0.08, fadeSt: '0.01', fadeD: '0.06', at: tTick2, lbl: 'sfx2' },
+      { freq: 1046, dur: '0.07', vol: 0.08, fadeSt: '0.01', fadeD: '0.06', at: tTick1, lbl: 'sfx1' },
+    ]) {
+      audioArgs.push('-f', 'lavfi', '-t', sfx.dur, '-i', `sine=frequency=${sfx.freq}:sample_rate=48000`);
+      const ms = Math.round(sfx.at * 1000);
+      audioFc.push(
+        `[${aIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,` +
+          `volume=${sfx.vol},afade=t=out:st=${sfx.fadeSt}:d=${sfx.fadeD},` +
+          `adelay=${ms}|${ms},apad=whole_dur=${totalDur},atrim=0:${totalDur}[${sfx.lbl}]`
+      );
+      mixLabels.push(`[${sfx.lbl}]`);
+      aIdx += 1;
+    }
+
+    audioFc.push(
+      `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0,` +
+        `alimiter=limit=0.92:attack=5:release=60[aout]`
+    );
+    audioArgs.push(
+      '-filter_complex',
+      audioFc.join(';'),
+      '-map',
+      '[aout]',
+      '-t',
+      String(totalDur),
+      '-ar',
+      '48000',
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s16le',
+      masterAudioWav
+    );
+    await execFileAsync('ffmpeg', audioArgs, { timeout: 60000 });
+
+    // PASS 2: Video Compositing + Independent showwaves visual + Clean Master Audio Mux
     const ffArgs = ['-y'];
     for (const f of frames) {
       ffArgs.push('-loop', '1', '-t', String(f.dur), '-framerate', '30', '-i', f.path);
     }
+    const masterAudioIdx = frames.length;
+    ffArgs.push('-i', masterAudioWav);
 
-    // Track audio input indices
-    let nextInputIdx = frames.length;
-    const addAudioInput = (args) => {
-      const idx = nextInputIdx;
-      nextInputIdx += 1;
-      ffArgs.push(...args);
-      return idx;
-    };
+    const barIdx = masterAudioIdx + 1;
+    ffArgs.push('-f', 'lavfi', '-t', String(totalDur), '-i', 'color=c=0x34D399:s=1080x10:r=30');
 
-    const hookIdx = hookAudio ? addAudioInput(['-i', hookAudio.path]) : -1;
-    const nativeIdx = nativeAudio ? addAudioInput(['-i', nativeAudio.path]) : -1;
-    const recallIdx = recallAudio ? addAudioInput(['-i', recallAudio.path]) : -1;
-    const ctaIdx = ctaAudio ? addAudioInput(['-i', ctaAudio.path]) : -1;
+    const waveAudioIdx = nativeAudio ? barIdx + 1 : -1;
+    if (nativeAudio) {
+      ffArgs.push('-i', nativeAudio.path);
+    }
 
-    // Synthesize warm lo-fi ambient chord groove (zero external royalty risk, instant on CI)
-    const bgmExpr =
-      '0.07*sin(2*PI*220*t)*(0.6+0.4*sin(2*PI*0.25*t))' +
-      '+0.05*sin(2*PI*261.63*t)*(0.5+0.5*cos(2*PI*0.25*t))' +
-      '+0.05*sin(2*PI*329.63*t)' +
-      '+0.04*sin(2*PI*392.00*t)*(0.5+0.5*sin(2*PI*0.5*t))' +
-      '+0.11*sin(2*PI*62*t)*exp(-14*mod(t\\,0.555))';
-    const bgmIdx = addAudioInput([
-      '-f',
-      'lavfi',
-      '-t',
-      String(totalDur + 0.5),
-      '-i',
-      `aevalsrc=exprs='${bgmExpr}|${bgmExpr}':s=44100`,
-    ]);
-
-    // Tactile SFX: 880Hz chime + soft 1046Hz tick
-    const chimeIdx = addAudioInput([
-      '-f',
-      'lavfi',
-      '-t',
-      '0.22',
-      '-i',
-      'sine=frequency=880:sample_rate=44100',
-    ]);
-    const tickIdx = addAudioInput([
-      '-f',
-      'lavfi',
-      '-t',
-      '0.08',
-      '-i',
-      'sine=frequency=1046:sample_rate=44100',
-    ]);
-
-    // Animated top progress bar color strip
-    const barIdx = addAudioInput([
-      '-f',
-      'lavfi',
-      '-t',
-      String(totalDur),
-      '-i',
-      'color=c=0x34D399:s=1080x10:r=30',
-    ]);
-
-    // Build filter_complex
     const fc = [];
-
-    // 1. Normalize all frame video streams to 30fps yuv420p + gentle subtle motion on Hook & End Card
     for (let i = 0; i < frames.length; i += 1) {
       fc.push(`[${i}:v]fps=30,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v${i}]`);
     }
 
-    // 2. Chain xfade transitions cleanly
     let prevLabel = 'v0';
     for (let i = 1; i < frames.length; i += 1) {
       const tr = transitions[i - 1];
@@ -776,18 +805,13 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
       prevLabel = outLabel;
     }
 
-    // 3. Overlay LIVE voice-synced audio waveform inside the iPhone wave-dock during Stage 1!
     let finalVideoLabel = 'vchain';
-    if (nativeIdx >= 0) {
-      // Exact wave-dock coordinates inside our 790px-wide iPhone centered in 912px safe zone (left=84):
-      // iPhone left = 84 + (912 - 790)/2 = 145; screen padding = 18+34 = 52; wave-dock padding = 24 => x = 221, width = 638, y = 1346, h = 72
+    if (waveAudioIdx >= 0) {
       fc.push(
-        `[${nativeIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,` +
+        `[${waveAudioIdx}:a]aresample=48000,aformat=channel_layouts=stereo,` +
           `adelay=${Math.round(tNativeStart * 1000)}|${Math.round(tNativeStart * 1000)},` +
-          `apad=whole_dur=${totalDur},asplit=2[nat_aud][nat_wave]`
-      );
-      fc.push(
-        `[nat_wave]volume=2.2,showwaves=s=636x72:mode=cline:rate=30:colors=0x34D399:scale=cbrt,` +
+          `apad=whole_dur=${totalDur},volume=2.2,` +
+          `showwaves=s=636x72:mode=cline:rate=30:colors=0x34D399:scale=cbrt,` +
           `format=rgba,colorkey=0x000000:0.08:0.15[wavev]`
       );
       fc.push(
@@ -796,82 +820,9 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
       finalVideoLabel = 'vwave';
     }
 
-    // 4. Overlay continuous 30fps emerald top progress bar across entire video
     fc.push(
       `[${finalVideoLabel}][${barIdx}:v]overlay=x='-W+(W*t/${totalDur})':y=0:shortest=1[vout]`
     );
-
-    // 5. Audio bus: Voice bus + Auto-ducked BGM + Tactile SFX -> EBU R128 -14 LUFS loudnorm
-    const voiceInputs = [];
-    if (hookIdx >= 0) {
-      fc.push(
-        `[${hookIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=1.18,` +
-          `adelay=${Math.round(tHookStart * 1000)}|${Math.round(tHookStart * 1000)}[vhook]`
-      );
-      voiceInputs.push('[vhook]');
-    }
-    if (nativeIdx >= 0) {
-      fc.push(`[nat_aud]volume=1.22[vnat]`);
-      voiceInputs.push('[vnat]');
-    }
-    if (recallIdx >= 0) {
-      fc.push(
-        `[${recallIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=1.15,` +
-          `adelay=${Math.round(tRecallStart * 1000)}|${Math.round(tRecallStart * 1000)}[vrec]`
-      );
-      voiceInputs.push('[vrec]');
-    }
-    if (ctaIdx >= 0) {
-      fc.push(
-        `[${ctaIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=1.15,` +
-          `adelay=${Math.round(tCtaStart * 1000)}|${Math.round(tCtaStart * 1000)}[vcta]`
-      );
-      voiceInputs.push('[vcta]');
-    }
-
-    // SFX: Stage 3 chime + 3-2-1 countdown ticks
-    fc.push(
-      `[${chimeIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16,` +
-        `afade=t=out:st=0.05:d=0.16,adelay=${Math.round(tTick3 * 1000)}|${Math.round(tTick3 * 1000)}[sfx_chime]`
-    );
-    fc.push(
-      `[${tickIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.10,` +
-        `afade=t=out:st=0.01:d=0.07,asplit=2[tk_a][tk_b]`
-    );
-    fc.push(
-      `[tk_a]adelay=${Math.round(tTick2 * 1000)}|${Math.round(tTick2 * 1000)}[sfx_t2]`
-    );
-    fc.push(
-      `[tk_b]adelay=${Math.round(tTick1 * 1000)}|${Math.round(tTick1 * 1000)}[sfx_t1]`
-    );
-
-    // Smooth BGM with low-pass warmth & fade in/out
-    fc.push(
-      `[${bgmIdx}:a]lowpass=f=1800,volume=0.22,` +
-        `afade=t=in:st=0:d=0.3,afade=t=out:st=${Math.max(0.5, totalDur - 0.8).toFixed(2)}:d=0.8[bgm_clean]`
-    );
-
-    if (voiceInputs.length > 0) {
-      fc.push(
-        `${voiceInputs.join('')}amix=inputs=${voiceInputs.length}:duration=longest:normalize=0,` +
-          `apad=whole_dur=${totalDur},asplit=2[voice_mix][voice_sc]`
-      );
-      // Sidechain-duck BGM cleanly whenever voice speaks!
-      fc.push(
-        `[bgm_clean][voice_sc]sidechaincompress=threshold=0.03:ratio=5:attack=15:release=250[bgm_ducked]`
-      );
-      fc.push(
-        `[voice_mix][bgm_ducked][sfx_chime][sfx_t2][sfx_t1]` +
-          `amix=inputs=5:duration=longest:normalize=0,atrim=0:${totalDur},` +
-          `loudnorm=I=-14:TP=-1.5:LRA=9[aout]`
-      );
-    } else {
-      fc.push(
-        `[bgm_clean][sfx_chime][sfx_t2][sfx_t1]` +
-          `amix=inputs=4:duration=longest:normalize=0,atrim=0:${totalDur},` +
-          `loudnorm=I=-14:TP=-1.5:LRA=9[aout]`
-      );
-    }
 
     fs.mkdirSync(path.dirname(outMp4Path), { recursive: true });
     ffArgs.push(
@@ -880,7 +831,7 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
       '-map',
       '[vout]',
       '-map',
-      '[aout]',
+      `${masterAudioIdx}:a`,
       '-t',
       String(totalDur),
       '-r',
@@ -898,7 +849,7 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
       '-ar',
       '48000',
       '-b:a',
-      '160k',
+      '192k',
       '-movflags',
       '+faststart',
       outMp4Path
