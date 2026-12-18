@@ -202,28 +202,54 @@ export async function renderHtmlToPng({ html, width, height, outPath }) {
   fs.writeFileSync(htmlPath, html);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
+  const maxAttempts = 3;
+  let lastError = null;
   try {
-    await execFileAsync(
-      chromeBin,
-      [
-        '--headless=new',
-        '--no-sandbox',
-        '--disable-gpu',
-        '--disable-dev-shm-usage',
-        '--hide-scrollbars',
-        '--force-device-scale-factor=1',
-        `--window-size=${width},${height}`,
-        '--virtual-time-budget=1500',
-        `--user-data-dir=${path.join(tmpDir, 'profile')}`,
-        `--screenshot=${outPath}`,
-        `file://${htmlPath}`,
-      ],
-      { timeout: 30000 }
-    );
-    if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 1000) {
-      throw new Error(`Chrome exited without producing PNG at ${outPath}`);
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const profileDir = path.join(tmpDir, `profile-${attempt}`);
+      try {
+        if (fs.existsSync(outPath)) fs.rmSync(outPath, { force: true });
+        const { stderr } = await execFileAsync(
+          chromeBin,
+          [
+            '--headless=new',
+            '--no-sandbox',
+            '--disable-gpu',
+            '--disable-dev-shm-usage',
+            '--no-first-run',
+            '--no-default-browser-check',
+            '--disable-background-networking',
+            '--disable-extensions',
+            '--disable-sync',
+            '--disable-crash-reporter',
+            '--metrics-recording-only',
+            '--mute-audio',
+            '--hide-scrollbars',
+            '--force-device-scale-factor=1',
+            `--window-size=${width},${height}`,
+            '--virtual-time-budget=1500',
+            `--user-data-dir=${profileDir}`,
+            `--screenshot=${outPath}`,
+            `file://${htmlPath}`,
+          ],
+          { timeout: 45000 }
+        );
+        if (fs.existsSync(outPath) && fs.statSync(outPath).size >= 1000) {
+          return outPath;
+        }
+        lastError = new Error(
+          `Chrome exited without producing PNG at ${outPath} (attempt ${attempt}/${maxAttempts})${
+            stderr ? `: ${stderr.trim().slice(0, 400)}` : ''
+          }`
+        );
+      } catch (err) {
+        lastError = err;
+      }
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 800 * attempt));
+      }
     }
-    return outPath;
+    throw lastError || new Error(`Chrome failed to render PNG at ${outPath}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
