@@ -5,6 +5,11 @@ import { appendUtmParams } from './lib/utm.mjs';
 import { publishToBluesky, isBlueskyConfigured } from './publishers/bluesky.mjs';
 import { publishToWebhook, isWebhookConfigured } from './publishers/webhook.mjs';
 import { publishToX, isXConfigured } from './publishers/x.mjs';
+import {
+  buildYouTubeShortMetadata,
+  isYouTubeConfigured,
+  publishToYouTubeShorts,
+} from './publishers/youtube.mjs';
 import { renderSocialCardPng } from './render-card.mjs';
 import { renderVerticalShortVideo } from './render-video.mjs';
 
@@ -94,6 +99,7 @@ async function main() {
       '[DRY RUN] Skipped live posting.',
       'X:', isXConfigured(),
       '| Bluesky:', isBlueskyConfigured(),
+      '| YouTube:', isYouTubeConfigured(),
       '| Webhook:', isWebhookConfigured()
     );
     return;
@@ -141,6 +147,21 @@ async function main() {
   } catch (err) {
     console.error('[Webhook] ERROR:', err.message);
     failures.push(`Webhook: ${err.message}`);
+  }
+
+  if (videoInfo?.outMp4Path) {
+    try {
+      const ytPayload = buildPostPayload(item, client.brand, 'youtube_shorts');
+      const ytMeta = buildYouTubeShortMetadata(item, ytPayload.trackedUrl, client.brand);
+      const ytRes = await publishToYouTubeShorts({
+        videoPath: videoInfo.outMp4Path,
+        metadata: ytMeta,
+      });
+      console.log('[YouTube Shorts]', JSON.stringify(ytRes));
+    } catch (err) {
+      console.error('[YouTube Shorts] ERROR:', err.message);
+      failures.push(`YouTube Shorts: ${err.message}`);
+    }
   }
 
   if (failures.length > 0) {

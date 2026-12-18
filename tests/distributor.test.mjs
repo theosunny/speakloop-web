@@ -14,6 +14,7 @@ import { loadClientConfig, listClientIds } from '../scripts/lib/client-loader.mj
 import { appendUtmParams } from '../scripts/lib/utm.mjs';
 import { buildSocialCardHtml } from '../scripts/render-card.mjs';
 import { buildOAuth1Header, rfc3986Encode } from '../scripts/publishers/x.mjs';
+import { buildYouTubeShortMetadata } from '../scripts/publishers/youtube.mjs';
 import { extractBlueskyFacets } from '../scripts/publishers/bluesky.mjs';
 import { buildPostPayload, selectQueueItem } from '../scripts/distribute.mjs';
 
@@ -145,5 +146,16 @@ test('build-site generates landing page, universal import page, App Store ct for
     const html = fs.readFileSync(path.join(site, 'decks', deck.slug, 'index.html'), 'utf8');
     assert.ok(html.includes('SLDECK1:'), `Deck page ${deck.slug} missing SLDECK1 code`);
     assert.ok(html.includes('speakloop://import?deck='), `Deck page ${deck.slug} missing deep link`);
+  }
+});
+
+test('YouTube Shorts metadata builder enforces <=100 char title, #Shorts tag, and UTM deck link', () => {
+  for (const item of CONTENT_QUEUE) {
+    const url = `https://theosunny.github.io/speakloop-web/decks/${item.deckSlug}/?utm_source=youtube_shorts`;
+    const meta = buildYouTubeShortMetadata(item, url, { name: 'SpeakLoop' });
+    assert.ok(meta.title.length <= 100, `YT title too long for ${item.id}: ${meta.title.length}`);
+    assert.ok(meta.title.includes('#Shorts'));
+    assert.ok(meta.description.includes(url));
+    assert.equal(meta.categoryId, '27');
   }
 });

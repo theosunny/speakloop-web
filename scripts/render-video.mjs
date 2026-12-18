@@ -200,12 +200,18 @@ export async function renderVerticalShortVideo(item, outMp4Path, brand = {}) {
     fs.mkdirSync(path.dirname(outMp4Path), { recursive: true });
     const ffArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', concatList];
     if (ttsMp3) {
-      // Delay voice audio by 3.2s so it speaks right as Slide 2 appears
+      // Slide 2 (3.2s): Play real neural voice + Slide 3 (9.2s): Play subtle 880Hz chime cue for 3s blind recall
       ffArgs.push(
         '-i',
         ttsMp3,
+        '-f',
+        'lavfi',
+        '-t',
+        '0.18',
+        '-i',
+        'sine=frequency=880:sample_rate=44100',
         '-filter_complex',
-        '[1:a]adelay=3200|3200,apad=whole_dur=13[aout]',
+        '[1:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=3200|3200[v1];[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.14,afade=t=out:st=0.05:d=0.13,adelay=9200|9200[chime];[v1][chime]amix=inputs=2:duration=longest:normalize=0,apad=whole_dur=13[aout]',
         '-map',
         '0:v',
         '-map',
