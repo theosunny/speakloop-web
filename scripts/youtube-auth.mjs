@@ -5,10 +5,13 @@
  *   YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... node scripts/youtube-auth.mjs
  */
 import http from 'node:http';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const clientId = process.env.YOUTUBE_CLIENT_ID?.trim();
 const clientSecret = process.env.YOUTUBE_CLIENT_SECRET?.trim();
+const noOpen = process.argv.includes('--no-open');
+const saveRepoIdx = process.argv.indexOf('--save-github');
+const saveGithubRepo = saveRepoIdx >= 0 ? process.argv[saveRepoIdx + 1] : '';
 if (!clientId || !clientSecret) {
   console.error('Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET first.');
   process.exit(1);
@@ -46,29 +49,59 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: REDIRECT_URI,
-        grant_type: 'authorization_code',
-      }),
-    });
-    const json = await tokenRes.json();
-    if (!tokenRes.ok || !json.refresh_token) {
+    const formBody = new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: REDIRECT_URI,
+      grant_type: 'authorization_code',
+    }).toString();
+
+    let json;
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody,
+      });
+      json = await tokenRes.json();
+    } catch {
+      const raw = execFileSync(
+        'curl',
+        [
+          '-sS',
+          '-X',
+          'POST',
+          '-H',
+          'Content-Type: application/x-www-form-urlencoded',
+          '--data',
+          formBody,
+          'https://oauth2.googleapis.com/token',
+        ],
+        { encoding: 'utf8' }
+      );
+      json = JSON.parse(raw);
+    }
+
+    if (!json?.refresh_token) {
       throw new Error(`Token exchange failed: ${JSON.stringify(json)}`);
     }
 
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<h2>✅ YouTube Upload Authorized! You can close this tab and check your terminal.</h2>');
 
-    console.log('\n✅ Success! Run these 3 commands to save secrets to GitHub Actions:\n');
-    console.log(`printf '%s' "$YOUTUBE_CLIENT_ID" | gh secret set YOUTUBE_CLIENT_ID -R theosunny/speakloop-web`);
-    console.log(`printf '%s' "$YOUTUBE_CLIENT_SECRET" | gh secret set YOUTUBE_CLIENT_SECRET -R theosunny/speakloop-web`);
-    console.log(`printf '%s' "${json.refresh_token}" | gh secret set YOUTUBE_REFRESH_TOKEN -R theosunny/speakloop-web`);
+    if (saveGithubRepo) {
+      execFileSync('gh', ['secret', 'set', 'YOUTUBE_REFRESH_TOKEN', '-R', saveGithubRepo], {
+        input: json.refresh_token,
+        stdio: ['pipe', 'inherit', 'inherit'],
+      });
+      console.log(`\n✅ Saved YOUTUBE_REFRESH_TOKEN directly to GitHub repo ${saveGithubRepo}.`);
+    } else {
+      console.log('\n✅ Success! Run these 3 commands to save secrets to GitHub Actions:\n');
+      console.log(`printf '%s' "$YOUTUBE_CLIENT_ID" | gh secret set YOUTUBE_CLIENT_ID -R theosunny/speakloop-web`);
+      console.log(`printf '%s' "$YOUTUBE_CLIENT_SECRET" | gh secret set YOUTUBE_CLIENT_SECRET -R theosunny/speakloop-web`);
+      console.log(`printf '%s' "${json.refresh_token}" | gh secret set YOUTUBE_REFRESH_TOKEN -R theosunny/speakloop-web`);
+    }
   } catch (e) {
     res.writeHead(500, { 'Content-Type': 'text/plain' });
     res.end(String(e.message || e));
@@ -81,7 +114,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log('Opening Google OAuth consent screen in your browser...');
   console.log(authUrl);
-  if (process.platform === 'darwin') {
+  if (!noOpen && process.platform === 'darwin') {
     execFile('open', [authUrl], () => {});
   }
 });
