@@ -1,0 +1,55 @@
+name: Publish Flagship Launch Trailer to YouTube Shorts
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag containing the rendered MP4 asset'
+        type: string
+        required: true
+        default: 'trailer-v1'
+      asset_name:
+        description: 'MP4 filename in the release'
+        type: string
+        required: true
+        default: 'speakloop-google-flow-commercial-9x16.mp4'
+      title:
+        description: 'YouTube Shorts title (<=100 chars, include #Shorts)'
+        type: string
+        default: 'You know 5,000 English words… so why freeze in meetings? | SpeakLoop #Shorts'
+      campaign:
+        description: 'UTM campaign identifier'
+        type: string
+        default: 'flow_commercial_v1'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download commercial MP4 from GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/trailer
+          gh release download "${{ inputs.release_tag }}" \
+            -R "${{ github.repository }}" \
+            -p "${{ inputs.asset_name }}" \
+            -D /tmp/trailer
+          ls -lh "/tmp/trailer/${{ inputs.asset_name }}"
+      - name: Upload to YouTube Shorts
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          node scripts/publish-trailer.mjs \
+            --video "/tmp/trailer/${{ inputs.asset_name }}" \
+            --title "${{ inputs.title }}" \
+            --campaign "${{ inputs.campaign }}"
